@@ -5,6 +5,8 @@
 {-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE QualifiedDo #-}
 {-# LANGUAGE RoleAnnotations #-}
+{-# LANGUAGE TemplateHaskell #-}
+{-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE NoImplicitPrelude #-}
 
 {- |
@@ -60,6 +62,7 @@ import Data.Vector.Mutable.Linear.Unboxed.Borrow.Internal qualified as Grow
 import Data.Vector.Unboxed qualified as U
 import Data.Word (Word64)
 import GHC.Exts qualified as GHC
+import Generics.Linear.TH (deriveGeneric)
 import Logic.Propositional.Classical.SAT.CDCL.Types
 import Logic.Propositional.Classical.SAT.Types (SatResult (..))
 import Logic.Propositional.Syntax.General (Literal (..))
@@ -98,6 +101,14 @@ data CDCLStore s = CDCLStore
   }
 
 type role CDCLStore nominal
+
+deriveGeneric ''ClauseArena
+
+deriveGeneric ''WatchMap
+
+deriveGeneric ''AnalysisWorkspace
+
+deriveGeneric ''CDCLStore
 
 data SolverMeta = SolverMeta
   { numInitialClauses :: {-# UNPACK #-} !Int

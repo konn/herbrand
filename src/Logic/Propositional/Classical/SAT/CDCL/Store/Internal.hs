@@ -4,6 +4,8 @@
 {-# LANGUAGE LinearTypes #-}
 {-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE RoleAnnotations #-}
+{-# LANGUAGE TemplateHaskell #-}
+{-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE NoImplicitPrelude #-}
 
 {- |
@@ -45,6 +47,7 @@ import Data.Vector.Mutable.Linear.Boxed.Borrow.Internal qualified as Boxed
 import Data.Vector.Mutable.Linear.Unboxed.Borrow.Internal qualified as Grow
 import Data.Vector.Unboxed qualified as U
 import GHC.Exts qualified as GHC
+import Generics.Linear.TH (deriveGeneric)
 import Prelude.Linear
 import Unsafe.Linear qualified as Unsafe
 import Prelude qualified as NonLinear
@@ -84,6 +87,12 @@ data CDCLStore s = CDCLStore
 type role VSIDSState nominal
 
 type role CDCLStore nominal
+
+deriveGeneric ''ClauseArena
+
+deriveGeneric ''WatchMap
+
+deriveGeneric ''CDCLStore
 
 -- | Immutable allocation input used by the spike and later preparation code.
 data CDCLSeed = CDCLSeed

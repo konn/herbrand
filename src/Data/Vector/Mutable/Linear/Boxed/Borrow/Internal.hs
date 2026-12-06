@@ -69,14 +69,14 @@ size ::
   (α >= γ) =>
   Borrow bk α (Vector a) %1 ->
   BO γ (Ur Int)
-size vector =
-  case Growable.size vector of
-    (result, vector) ->
-      Control.pure (consume vector `lseq` result)
+size vector = Control.do
+  (result, vector) <- Growable.size vector
+  Control.pure (consume vector `lseq` result)
 
 capacity ::
+  (α >= γ) =>
   Borrow bk α (Vector a) %1 ->
-  (Ur Int, Borrow bk α (Vector a))
+  BO γ (Ur Int, Borrow bk α (Vector a))
 capacity = Growable.capacity
 
 copyAt ::
@@ -115,49 +115,40 @@ push ::
 push = Growable.push
 
 getContents ::
+  (α >= γ) =>
   Borrow bk α (Vector a) %1 ->
-  Borrow bk α (Fixed.Vector V.Vector a)
+  BO γ (Borrow bk α (Fixed.Vector V.Vector a))
 getContents = Growable.getContents
 
 withPinned ::
-  forall a α γ result.
-  (α >= γ) =>
+  forall a α result.
   ( forall β.
     Pinned (β /\ α) a %1 ->
-    BO (β /\ γ) (result, Pinned (β /\ α) a)
+    BO (β /\ α) (result, Pinned (β /\ α) a)
   ) %1 ->
   Mut α (Vector a) %1 ->
-  BO γ (result, Mut α (Vector a))
-withPinned action vector = Control.do
-  (result, vector) <-
-    reborrowing vector \shortened -> Control.do
-      let %1 !contents = Growable.getContents shortened
-      (result, Pinned contents) <- action (Pinned contents)
-      let !(Ur _) = share contents
-      Control.pure result
-  Control.pure (result, vector)
+  BO α (result, Mut α (Vector a))
+withPinned action vector =
+  Growable.withContent vector \contents -> Control.do
+    (result, Pinned contents) <- action (Pinned contents)
+    Control.pure (consume contents `lseq` result)
 
 withPinnedBuffer ::
-  forall a α γ result.
-  (α >= γ) =>
+  forall a α result.
   ( forall β.
     Int ->
     PinnedBuffer (β /\ α) a %1 ->
-    BO (β /\ γ) (result, PinnedBuffer (β /\ α) a)
+    BO (β /\ α) (result, PinnedBuffer (β /\ α) a)
   ) %1 ->
   Mut α (Vector a) %1 ->
-  BO γ (result, Mut α (Vector a))
-withPinnedBuffer action vector = Control.do
-  (result, vector) <-
-    reborrowing vector \shortened -> Control.do
-      Growable.getContents shortened & \contents ->
-        case Fixed.size contents of
-          (Ur length_, contents) -> Control.do
-            (result, PinnedBuffer contents) <-
-              action length_ (PinnedBuffer contents)
-            let !(Ur _) = share contents
-            Control.pure result
-  Control.pure (result, vector)
+  BO α (result, Mut α (Vector a))
+withPinnedBuffer action vector =
+  Growable.withContent vector \contents ->
+    case Fixed.size contents of
+      (Ur length_, contents) -> Control.do
+        (result, PinnedBuffer contents) <-
+          action length_ (PinnedBuffer contents)
+        Control.pure (consume contents `lseq` result)
 
 pinnedSize ::
   Pinned α a %1 ->

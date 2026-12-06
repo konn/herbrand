@@ -3,9 +3,9 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE LinearTypes #-}
 {-# LANGUAGE MonoLocalBinds #-}
-{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE QualifiedDo #-}
 {-# LANGUAGE RecordWildCards #-}
+{-# OPTIONS_GHC -Wno-name-shadowing #-}
 
 -- | Conflict-driven clause learning backed by fine-grained Pure Borrow stores.
 module Logic.Propositional.Classical.SAT.CDCL (
@@ -35,14 +35,9 @@ module Logic.Propositional.Classical.SAT.CDCL (
 
 import Control.Functor.Linear qualified as Control
 import Control.Functor.Linear.State.Extra qualified as State
-import Control.Monad.Borrow.Pure (linearly)
-import Control.Optics.Linear qualified as LinearOptics
-import Data.Bifunctor.Linear qualified as Bifunctor
+import Control.Monad.Borrow.Pure
 import Data.Foldable qualified as Foldable
-import Data.Functor.Identity (Identity)
-import Data.Functor.Linear qualified as Linear
-import Data.Generics.Labels ()
-import Data.HashMap.RobinHood.Mutable.Linear qualified as HashMap
+import Data.HashMap.RobinHood.Mutable.Linear.Borrow qualified as HashMap
 import Data.HashSet qualified as HashSet
 import Data.Hashable (Hashable)
 import Data.Unrestricted.Linear (UrT (..), liftUrT, runUrT)
@@ -72,31 +67,38 @@ solveWith options cnf =
     Nothing ->
       unur $
         linearly \linear ->
-          dup linear & \(forwardLinear, reverseLinear) ->
-            HashMap.new 128 forwardLinear & \forward ->
-              HashMap.new 128 reverseLinear & \reverseMap ->
-                State.runState
-                  ( runUrT
-                      ( NonLinear.traverse
-                          (\variable -> liftUrT (renameCNF variable))
-                          cnf
-                      )
+          runBO linear Control.do
+            (forward, forwardLender) <- borrowLinearlyM (HashMap.empty 128)
+            (reverseMap, reverseLender) <- borrowLinearlyM (HashMap.empty 128)
+            (Ur renamed, (forward, reverseMap, Ur _)) <-
+              State.runStateT
+                ( runUrT
+                    ( NonLinear.traverse
+                        (\variable -> liftUrT (renameCNF variable))
+                        cnf
+                    )
+                )
+                (forward, reverseMap, Ur 0)
+            let !() = consume forward
+            let !(Ur sharedReverse) = share reverseMap
+            case NonLinear.fst
+              ( Solver.solveVarIdWithStats
+                  options
+                  renamed
+              ) of
+              Unsat ->
+                pureAfter
+                  ( consume (reclaim forwardLender) `lseq`
+                      consume (reclaim reverseLender) `lseq`
+                        Ur Unsat
                   )
-                  ((reverseMap, Ur 0), forward)
-                  & \(Ur renamed, ((forward, Ur _), reverseMap)) ->
-                    forward `lseq`
-                      case NonLinear.fst
-                        ( Solver.solveVarIdWithStats
-                            options
-                            renamed
-                        ) of
-                        Unsat ->
-                          reverseMap `lseq` Ur Unsat
-                        Satisfiable model ->
-                          Satisfiable
-                            Linear.<$> State.evalState
-                              (unrenameModel model)
-                              reverseMap
+              Satisfiable model -> Control.do
+                Ur unrenamed <- unrenameModel model sharedReverse
+                pureAfter
+                  ( consume (reclaim forwardLender) `lseq`
+                      consume (reclaim reverseLender) `lseq`
+                        Ur (Satisfiable unrenamed)
+                  )
 
 solveSparseByPureLiterals ::
   (Hashable variable) =>
@@ -200,81 +202,58 @@ solveSparseByPureLiterals (CNF clauses)
 unrenameModel ::
   (Hashable variable) =>
   Model VarId ->
-  State.State
-    (HashMap.HashMap VarId variable)
-    (Ur (Model variable))
-unrenameModel (Model positiveIds negativeIds) = State.do
-  Ur !positive <- unrenameSet positiveIds
-  Ur !negative <- unrenameSet negativeIds
-  State.pure (Ur Model {..})
+  Share α (HashMap.HashMap VarId variable) ->
+  BO α (Ur (Model variable))
+unrenameModel (Model positiveIds negativeIds) reverseMap = Control.do
+  Ur !positive <- unrenameSet positiveIds reverseMap
+  Ur !negative <- unrenameSet negativeIds reverseMap
+  Control.pure (Ur Model {..})
 
 unrenameSet ::
   (Hashable variable) =>
   HashSet.HashSet VarId ->
-  State.StateT
-    (HashMap.HashMap VarId variable)
-    Identity
-    (Ur (HashSet.HashSet variable))
+  Share α (HashMap.HashMap VarId variable) ->
+  BO α (Ur (HashSet.HashSet variable))
 {-# INLINE unrenameSet #-}
-unrenameSet variables =
+unrenameSet variables reverseMap =
   Control.fmap (Ur.lift HashSet.fromList) $
     runUrT $
       NonLinear.traverse
         ( \variable ->
-            UrT $
-              State.state \dictionary ->
-                Bifunctor.first
-                  ( Linear.fmap
-                      ( fromMaybe
-                          ( error
-                              ( "unrenameModel: variable out of bound: "
-                                  <> show variable
-                              )
-                          )
-                      )
-                  )
-                  (HashMap.lookup variable dictionary)
+            UrT $ Control.do
+              (Ur found, shared) <- HashMap.lookup variable reverseMap
+              let !() = consume shared
+              Control.pure $
+                Ur $
+                  fromMaybe
+                    ( error
+                        ( "unrenameModel: variable out of bound: "
+                            <> show variable
+                        )
+                    )
+                    found
         )
         (HashSet.toList variables)
-
--- | 'HashMap.insert' also hands back the displaced value, which we never want here.
-insertNew ::
-  (Hashable key) =>
-  key ->
-  value ->
-  HashMap.HashMap key value %1 ->
-  HashMap.HashMap key value
-{-# INLINE insertNew #-}
-insertNew key value dictionary =
-  HashMap.insert key value dictionary & \(Ur _, dictionary) -> dictionary
 
 renameCNF ::
   (Hashable variable) =>
   variable ->
-  State.State
-    ( (HashMap.HashMap variable VarId, Ur VarId)
-    , HashMap.HashMap VarId variable
+  State.StateT
+    ( Mut α (HashMap.HashMap variable VarId)
+    , Mut α (HashMap.HashMap VarId variable)
+    , Ur VarId
     )
+    (BO α)
     VarId
-renameCNF variable = State.do
-  Ur existing <-
-    State.uses
-      (LinearOptics._1 LinearOptics..> LinearOptics._1)
-      (HashMap.lookup variable)
+renameCNF variable = State.StateT \(forward, reverseMap, Ur nextId) -> Control.do
+  (Ur existing, forward) <- HashMap.lookup variable forward
   case existing of
-    Just identifier -> State.pure identifier
-    Nothing -> State.do
-      Ur identifier <-
-        State.uses
-          (LinearOptics._1 LinearOptics..> LinearOptics._2)
-          ( \(Ur identifier) ->
-              (Ur identifier, Ur (identifier NonLinear.+ 1))
-          )
-      (LinearOptics._1 LinearOptics..> LinearOptics._1)
-        State.%= insertNew variable identifier
-      LinearOptics._2
-        State.%= insertNew identifier variable
-      State.pure identifier
+    Just identifier ->
+      Control.pure (identifier, (forward, reverseMap, Ur nextId))
+    Nothing -> Control.do
+      (Ur _, forward) <- HashMap.insert variable nextId forward
+      (Ur _, reverseMap) <- HashMap.insert nextId variable reverseMap
+      Control.pure (nextId, (forward, reverseMap, Ur (nextId NonLinear.+ 1)))
 
 {-# RULES "solveWith/VarId" solveWith = solveVarIdWith #-}
 

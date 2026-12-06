@@ -196,69 +196,69 @@ withPropagationTransaction worker control store = Control.do
               .@ ( Store.clauseLiteralsField
                  , Store.clauseBodiesField
                  )
-      Boxed.getContents clauseLiterals & \literalContents ->
-        Grow.getContents clauseBodies & \bodyContents ->
-          Grow.getContents watchNexts & \nextContents -> Control.do
-            ( ( result
+      literalContents <- Boxed.getContents clauseLiterals
+      bodyContents <- Grow.getContents clauseBodies
+      nextContents <- Grow.getContents watchNexts
+      ( ( result
+          , finalControl
+          , watchHeads
+          , watchTails
+          , valuation
+          , trail
+          , Boxed.PinnedBuffer literalContents
+          , Grow.PinnedBuffer bodyContents
+          , Grow.PinnedBuffer nextContents
+          )
+        , vsids
+        ) <-
+        RefBorrow.update
+          ( \vsidsState -> Control.do
+              ( result
                 , finalControl
+                , vsidsState
                 , watchHeads
                 , watchTails
                 , valuation
                 , trail
-                , Boxed.PinnedBuffer literalContents
-                , Grow.PinnedBuffer bodyContents
-                , Grow.PinnedBuffer nextContents
+                , literals
+                , bodies
+                , nexts
+                ) <-
+                worker
+                  control
+                  vsidsState
+                  watchHeads
+                  watchTails
+                  valuation
+                  trail
+                  (Boxed.PinnedBuffer literalContents)
+                  (Grow.PinnedBuffer bodyContents)
+                  (Grow.PinnedBuffer nextContents)
+              Control.pure
+                (
+                  ( result
+                  , finalControl
+                  , watchHeads
+                  , watchTails
+                  , valuation
+                  , trail
+                  , literals
+                  , bodies
+                  , nexts
+                  )
+                , vsidsState
                 )
-              , vsids
-              ) <-
-              RefBorrow.update
-                ( \vsidsState -> Control.do
-                    ( result
-                      , finalControl
-                      , vsidsState
-                      , watchHeads
-                      , watchTails
-                      , valuation
-                      , trail
-                      , literals
-                      , bodies
-                      , nexts
-                      ) <-
-                      worker
-                        control
-                        vsidsState
-                        watchHeads
-                        watchTails
-                        valuation
-                        trail
-                        (Boxed.PinnedBuffer literalContents)
-                        (Grow.PinnedBuffer bodyContents)
-                        (Grow.PinnedBuffer nextContents)
-                    Control.pure
-                      (
-                        ( result
-                        , finalControl
-                        , watchHeads
-                        , watchTails
-                        , valuation
-                        , trail
-                        , literals
-                        , bodies
-                        , nexts
-                        )
-                      , vsidsState
-                      )
-                )
-                vsids
-            let !(Ur _) = share watchHeads
-            let !(Ur _) = share watchTails
-            let !(Ur _) = share valuation
-            let !(Ur _) = share trail
-            let !(Ur _) = share literalContents
-            let !(Ur _) = share bodyContents
-            let !(Ur _) = share nextContents
-            let !(Ur _) = share vsids
-            Control.pure (result, finalControl)
+          )
+          vsids
+      let !(Ur _) = share watchHeads
+      let !(Ur _) = share watchTails
+      let !(Ur _) = share valuation
+      let !(Ur _) = share trail
+      let !(Ur _) = share literalContents
+      let !(Ur _) = share bodyContents
+      let !(Ur _) = share nextContents
+      let !(Ur _) = share vsids
+      Control.pure (result, finalControl)
   Control.pure (result, finalControl, store)
 
 data SpikeAssertion

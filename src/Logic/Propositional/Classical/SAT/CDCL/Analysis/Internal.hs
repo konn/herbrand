@@ -90,63 +90,63 @@ analyzeTransaction options currentLevel trailLength conflictClause local =
                , Runtime.analysisStampsField
                , Runtime.analysisLiteralsField
                )
-    Boxed.getContents literals & \literalContents -> Control.do
-      ( ( Ur result
-          , Boxed.PinnedBuffer literalContents
-          , Fixed.Pinned valuation
-          , Fixed.Pinned trail
-          , Fixed.Pinned epoch
-          , Fixed.Pinned stamps
-          , Fixed.Pinned scratch
-          )
-        , vsids
-        ) <-
-        RefBorrow.update
-          ( \vsidsState -> Control.do
-              ( Ur result
-                , updatedVSIDS
-                , Kernel.AnalysisPins
-                    literalContents
-                    valuation
-                    trail
-                    epoch
-                    stamps
-                    scratch
-                ) <-
-                Kernel.analyzeConflict
-                  options
-                  currentLevel
-                  trailLength
-                  conflictClause
-                  vsidsState
-                  ( Kernel.AnalysisPins
-                      (Boxed.PinnedBuffer literalContents)
-                      (Fixed.Pinned valuation)
-                      (Fixed.Pinned trail)
-                      (Fixed.Pinned epoch)
-                      (Fixed.Pinned stamps)
-                      (Fixed.Pinned scratch)
-                  )
-              Control.pure
-                (
-                  ( Ur result
-                  , literalContents
-                  , valuation
-                  , trail
-                  , epoch
-                  , stamps
-                  , scratch
-                  )
-                , updatedVSIDS
+    literalContents <- Boxed.getContents literals
+    ( ( Ur result
+        , Boxed.PinnedBuffer literalContents
+        , Fixed.Pinned valuation
+        , Fixed.Pinned trail
+        , Fixed.Pinned epoch
+        , Fixed.Pinned stamps
+        , Fixed.Pinned scratch
+        )
+      , vsids
+      ) <-
+      RefBorrow.update
+        ( \vsidsState -> Control.do
+            ( Ur result
+              , updatedVSIDS
+              , Kernel.AnalysisPins
+                  literalContents
+                  valuation
+                  trail
+                  epoch
+                  stamps
+                  scratch
+              ) <-
+              Kernel.analyzeConflict
+                options
+                currentLevel
+                trailLength
+                conflictClause
+                vsidsState
+                ( Kernel.AnalysisPins
+                    (Boxed.PinnedBuffer literalContents)
+                    (Fixed.Pinned valuation)
+                    (Fixed.Pinned trail)
+                    (Fixed.Pinned epoch)
+                    (Fixed.Pinned stamps)
+                    (Fixed.Pinned scratch)
                 )
-          )
-          vsids
-      let !(Ur _) = share literalContents
-      let !(Ur _) = share bodies
-      let !(Ur _) = share valuation
-      let !(Ur _) = share trail
-      let !(Ur _) = share epoch
-      let !(Ur _) = share stamps
-      let !(Ur _) = share scratch
-      let !(Ur _) = share vsids
-      Control.pure (Ur result)
+            Control.pure
+              (
+                ( Ur result
+                , literalContents
+                , valuation
+                , trail
+                , epoch
+                , stamps
+                , scratch
+                )
+              , updatedVSIDS
+              )
+        )
+        vsids
+    let !(Ur _) = share literalContents
+    let !(Ur _) = share bodies
+    let !(Ur _) = share valuation
+    let !(Ur _) = share trail
+    let !(Ur _) = share epoch
+    let !(Ur _) = share stamps
+    let !(Ur _) = share scratch
+    let !(Ur _) = share vsids
+    Control.pure (Ur result)
