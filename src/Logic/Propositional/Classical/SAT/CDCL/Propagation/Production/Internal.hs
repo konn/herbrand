@@ -103,48 +103,48 @@ withPropagationTransaction worker control store = Control.do
               .@ ( Runtime.clauseLiteralsField
                  , Runtime.clauseBodiesField
                  )
-      Boxed.getContents clauseLiterals & \literalContents ->
-        Grow.getContents clauseBodies & \bodyContents ->
-          Grow.getContents watchNexts & \nextContents -> Control.do
-            ((result, finalControl), vsids) <-
-              RefBorrow.update
-                ( \vsidsState -> Control.do
-                    ( result
-                      , finalControl
-                      , KernelStores
-                          vsidsState
-                          (Fixed.Pinned watchHeads)
-                          (Fixed.Pinned watchTails)
-                          (Fixed.Pinned valuation)
-                          (Fixed.Pinned trail)
-                          (Boxed.PinnedBuffer literalContents)
-                          (Grow.PinnedBuffer bodyContents)
-                          (Grow.PinnedBuffer nextContents)
-                      ) <-
-                      worker
-                        control
-                        ( KernelStores
-                            vsidsState
-                            (Fixed.Pinned watchHeads)
-                            (Fixed.Pinned watchTails)
-                            (Fixed.Pinned valuation)
-                            (Fixed.Pinned trail)
-                            (Boxed.PinnedBuffer literalContents)
-                            (Grow.PinnedBuffer bodyContents)
-                            (Grow.PinnedBuffer nextContents)
-                        )
-                    let !(Ur _) = share watchHeads
-                    let !(Ur _) = share watchTails
-                    let !(Ur _) = share valuation
-                    let !(Ur _) = share trail
-                    let !(Ur _) = share literalContents
-                    let !(Ur _) = share bodyContents
-                    let !(Ur _) = share nextContents
-                    Control.pure ((result, finalControl), vsidsState)
-                )
-                vsids
-            let !(Ur _) = share vsids
-            Control.pure (result, finalControl)
+      literalContents <- Boxed.getContents clauseLiterals
+      bodyContents <- Grow.getContents clauseBodies
+      nextContents <- Grow.getContents watchNexts
+      ((result, finalControl), vsids) <-
+        RefBorrow.update
+          ( \vsidsState -> Control.do
+              ( result
+                , finalControl
+                , KernelStores
+                    vsidsState
+                    (Fixed.Pinned watchHeads)
+                    (Fixed.Pinned watchTails)
+                    (Fixed.Pinned valuation)
+                    (Fixed.Pinned trail)
+                    (Boxed.PinnedBuffer literalContents)
+                    (Grow.PinnedBuffer bodyContents)
+                    (Grow.PinnedBuffer nextContents)
+                ) <-
+                worker
+                  control
+                  ( KernelStores
+                      vsidsState
+                      (Fixed.Pinned watchHeads)
+                      (Fixed.Pinned watchTails)
+                      (Fixed.Pinned valuation)
+                      (Fixed.Pinned trail)
+                      (Boxed.PinnedBuffer literalContents)
+                      (Grow.PinnedBuffer bodyContents)
+                      (Grow.PinnedBuffer nextContents)
+                  )
+              let !(Ur _) = share watchHeads
+              let !(Ur _) = share watchTails
+              let !(Ur _) = share valuation
+              let !(Ur _) = share trail
+              let !(Ur _) = share literalContents
+              let !(Ur _) = share bodyContents
+              let !(Ur _) = share nextContents
+              Control.pure ((result, finalControl), vsidsState)
+          )
+          vsids
+      let !(Ur _) = share vsids
+      Control.pure (result, finalControl)
   Control.pure (result, finalControl, store)
 
 propagationWorker ::

@@ -134,7 +134,7 @@ library
     derive-storable-plugin,
     linear-base,
     linear-generics,
-    pure-borrow ==0.0.0.0,
+    pure-borrow >=0.2 && <0.3,
     vector-th-unbox,
 
   if flag(cdcl-instrumented)
@@ -334,7 +334,8 @@ test-suite herbrand-pure-borrow-test
   build-depends:
     deepseq,
     linear-base,
-    pure-borrow ==0.0.0.0,
+    linear-generics,
+    pure-borrow >=0.2 && <0.3,
     tasty,
     tasty-hunit,
     vector,
@@ -361,7 +362,8 @@ benchmark herbrand-pure-borrow-spike-bench
   build-depends:
     deepseq,
     linear-base,
-    pure-borrow ==0.0.0.0,
+    linear-generics,
+    pure-borrow >=0.2 && <0.3,
     tasty-bench,
     vector,
 

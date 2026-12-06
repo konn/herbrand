@@ -9,6 +9,8 @@
 {-# LANGUAGE MagicHash #-}
 {-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE QualifiedDo #-}
+{-# LANGUAGE TemplateHaskell #-}
+{-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE NoImplicitPrelude #-}
 
 module CdfMultiStoreScan (
@@ -65,6 +67,7 @@ import GHC.Exts qualified as GHC
 import GHC.Generics (Generic)
 import GHC.IO (unsafePerformIO)
 import GHC.Int (Int64 (I64#))
+import Generics.Linear.TH (deriveGeneric)
 import Prelude.Linear
 import Prelude qualified as NonLinear
 
@@ -152,6 +155,18 @@ data MixedGrowableRoots = MixedGrowableRoots
   , mixedScore :: !(UnrestrictedGrow.GrowableVector U.Vector Int)
   , mixedLink :: !(UnrestrictedGrow.GrowableVector U.Vector Int)
   }
+
+deriveGeneric ''FixedRoots
+
+deriveGeneric ''GrowableRoots
+
+deriveGeneric ''MultiStore
+
+deriveGeneric ''MixedFixedRoots
+
+deriveGeneric ''MixedGrowableRoots
+
+deriveGeneric ''MixedStore
 
 nodeCount :: Int
 nodeCount = 4096
@@ -517,9 +532,9 @@ pureBorrowDirectRoot input =
                       fixedRoots .@ (nextField, weightField, markField)
                 let %1 !(payload, score, link) =
                       growableRoots .@ (payloadField, scoreField, linkField)
-                let %1 !payloadContent = BoxedGrow.getContents payload
-                let %1 !scoreContent = Grow.getContents score
-                let %1 !linkContent = Grow.getContents link
+                payloadContent <- BoxedGrow.getContents payload
+                scoreContent <- Grow.getContents score
+                linkContent <- Grow.getContents link
                 ( Ur digest
                   , next
                   , weight
@@ -586,10 +601,9 @@ pureBorrowNestedRoot input =
                         :- score
                         :- link
                         :- BNil -> Control.do
-                          let %1 !payloadContent =
-                                BoxedGrow.getContents payload
-                          let %1 !scoreContent = Grow.getContents score
-                          let %1 !linkContent = Grow.getContents link
+                          payloadContent <- BoxedGrow.getContents payload
+                          scoreContent <- Grow.getContents score
+                          linkContent <- Grow.getContents link
                           ( Ur digest
                             , next
                             , weight
@@ -651,10 +665,9 @@ pureBorrowUnrestrictedDirectRootWithVisits visits input =
                   let %1 !(payload, score, link) =
                         growableRoots
                           .@ (mixedPayloadField, mixedScoreField, mixedLinkField)
-                  let %1 !payloadContent =
-                        UnrestrictedGrow.getContents payload
-                  let %1 !scoreContent = UnrestrictedGrow.getContents score
-                  let %1 !linkContent = UnrestrictedGrow.getContents link
+                  payloadContent <- UnrestrictedGrow.getContents payload
+                  scoreContent <- UnrestrictedGrow.getContents score
+                  linkContent <- UnrestrictedGrow.getContents link
                   ( Ur digest
                     , next
                     , weight
@@ -733,12 +746,9 @@ pureBorrowUnrestrictedNestedRootWithVisits visits input =
                           :- score
                           :- link
                           :- BNil -> Control.do
-                            let %1 !payloadContent =
-                                  UnrestrictedGrow.getContents payload
-                            let %1 !scoreContent =
-                                  UnrestrictedGrow.getContents score
-                            let %1 !linkContent =
-                                  UnrestrictedGrow.getContents link
+                            payloadContent <- UnrestrictedGrow.getContents payload
+                            scoreContent <- UnrestrictedGrow.getContents score
+                            linkContent <- UnrestrictedGrow.getContents link
                             ( Ur digest
                               , next
                               , weight
@@ -789,9 +799,9 @@ pureBorrowDirectEvidenceRoot input =
                         fixedRoots .@ (nextField, weightField, markField)
                   let %1 !(payload, score, link) =
                         growableRoots .@ (payloadField, scoreField, linkField)
-                  let %1 !payloadContent = BoxedGrow.getContents payload
-                  let %1 !scoreContent = Grow.getContents score
-                  let %1 !linkContent = Grow.getContents link
+                  payloadContent <- BoxedGrow.getContents payload
+                  scoreContent <- Grow.getContents score
+                  linkContent <- Grow.getContents link
                   ( Ur trace
                     , next
                     , weight
@@ -863,10 +873,9 @@ pureBorrowNestedEvidenceRoot input =
                           :- score
                           :- link
                           :- BNil -> Control.do
-                            let %1 !payloadContent =
-                                  BoxedGrow.getContents payload
-                            let %1 !scoreContent = Grow.getContents score
-                            let %1 !linkContent = Grow.getContents link
+                            payloadContent <- BoxedGrow.getContents payload
+                            scoreContent <- Grow.getContents score
+                            linkContent <- Grow.getContents link
                             ( Ur trace
                               , next
                               , weight
@@ -925,10 +934,9 @@ pureBorrowMixedDirectEvidenceRoot input =
                   let %1 !(payload, score, link) =
                         growableRoots
                           .@ (mixedPayloadField, mixedScoreField, mixedLinkField)
-                  let %1 !payloadContent =
-                        UnrestrictedGrow.getContents payload
-                  let %1 !scoreContent = UnrestrictedGrow.getContents score
-                  let %1 !linkContent = UnrestrictedGrow.getContents link
+                  payloadContent <- UnrestrictedGrow.getContents payload
+                  scoreContent <- UnrestrictedGrow.getContents score
+                  linkContent <- UnrestrictedGrow.getContents link
                   ( Ur trace
                     , next
                     , weight
@@ -1003,12 +1011,9 @@ pureBorrowMixedNestedEvidenceRoot input =
                           :- score
                           :- link
                           :- BNil -> Control.do
-                            let %1 !payloadContent =
-                                  UnrestrictedGrow.getContents payload
-                            let %1 !scoreContent =
-                                  UnrestrictedGrow.getContents score
-                            let %1 !linkContent =
-                                  UnrestrictedGrow.getContents link
+                            payloadContent <- UnrestrictedGrow.getContents payload
+                            scoreContent <- UnrestrictedGrow.getContents score
+                            linkContent <- UnrestrictedGrow.getContents link
                             ( Ur trace
                               , next
                               , weight
